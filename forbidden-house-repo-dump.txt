@@ -1,0 +1,585 @@
+
+
+==== .gitignore ====
+node_modules
+.expo
+.expo-shared
+dist
+web-build
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+
+# Env
+.env
+src/lib/firebaseConfig.js
+
+
+==== App.js ====
+import React, { useState } from 'react';
+import { View, Text, SafeAreaView, StyleSheet, Pressable } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import Home from './src/screens/Home';
+import Calendar from './src/screens/Calendar';
+import Booking from './src/screens/Booking';
+import Admin from './src/screens/Admin';
+import DoorScan from './src/screens/DoorScan';
+import Checkout from './src/screens/Checkout';
+
+const TABS = ['Home', 'Calendar', 'Booking', 'Scan', 'Admin'];
+
+export default function App() {
+  const [tab, setTab] = useState('Home');
+  const [stack, setStack] = useState({ name:null, params:null });
+  const navigate = (name, params=null) => setStack({ name, params });
+  const goBack = () => setStack({ name:null, params:null });
+
+  const Screen = () => {
+    if (stack.name === 'Checkout') {
+      return <Checkout route={{ params: stack.params }} navigation={{ goBack }} />;
+    }
+    switch (tab) {
+      case 'Calendar': return <Calendar/>;
+      case 'Booking': return <Booking navigate={navigate}/>;
+      case 'Scan': return <DoorScan/>;
+      case 'Admin': return <Admin/>;
+      default: return <Home goTo={(t)=>setTab(t)} />;
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar style="light" />
+      <View style={styles.header}>
+        <Text style={styles.logo}>FORBIDDEN <Text style={{color:'#A98BFF'}}>HOUSE</Text></Text>
+      </View>
+      <View style={{flex:1}}>
+        <Screen/>
+      </View>
+      <View style={styles.nav}>
+        {TABS.map(name => (
+          <Pressable key={name} onPress={()=>setTab(name)} style={[styles.navBtn, tab===name && styles.navActive]}>
+            <Text style={[styles.navText, tab===name && styles.navTextActive]}>{name}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex:1, backgroundColor:'#0B0B0F' },
+  header: { padding:16, borderBottomWidth:1, borderBottomColor:'#1E1E28' },
+  logo: { color:'#fff', fontSize:22, fontWeight:'800', letterSpacing:0.5 },
+  nav: { flexDirection:'row', borderTopWidth:1, borderTopColor:'#1E1E28' },
+  navBtn: { flex:1, padding:12, alignItems:'center' },
+  navActive: { backgroundColor:'#141420' },
+  navText: { color:'#8A8AA0', fontWeight:'700' },
+  navTextActive: { color:'#FFFFFF' }
+});
+
+
+==== LICENSE ====
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+==== README.md ====
+# Forbidden House — Realtime App (Expo + Firebase)
+
+One-tap hub for **booth & studio bookings**, **events/tickets**, **vendor pop-ups**, and **admin metrics** — with realtime Firestore, optimistic UI, and offline cache.
+
+## Quickstart
+```bash
+npm i
+npm start
+# i (iOS) / a (Android) / scan QR with Expo Go
+cp src/lib/firebaseConfig.example.js src/lib/firebaseConfig.js
+# paste your Firebase web config
+```
+Create Firestore collections:
+- `booths` { name, priceMonthly, isAvailable }
+- `studios` { name, hourlyRate, isAvailable }
+- `events`  { title, startsAt (ISO), price, capacity }
+- `bookings`{ type, refId, userId, status, total, createdAt }
+
+### Stripe (Payment Links)
+Set links in `src/lib/links.js`; Booking → **Go to Checkout** opens the link.
+
+### QR Door Scan
+Use the **Scan** tab. Encode booking/ticket IDs into QR codes and extend the screen to mark `checkedIn` in Firestore.
+
+
+==== app.json ====
+{
+  "expo": {
+    "name": "Forbidden House",
+    "slug": "forbidden-house",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "assets/icon.png",
+    "splash": {
+      "image": "assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "assets/icon.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "web": {
+      "favicon": "assets/icon.png"
+    }
+  }
+}
+
+==== firestore.rules.example ====
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && request.auth.token.admin == true; }
+
+    match /booths/{id} {
+      allow read: if true;
+      allow update, create, delete: if isAdmin();
+    }
+    match /studios/{id} {
+      allow read: if true;
+      allow update, create, delete: if isAdmin();
+    }
+    match /events/{id} {
+      allow read: if true;
+      allow update, create, delete: if isAdmin();
+    }
+    match /bookings/{id} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin() || (isSignedIn() && request.resource.data.userId == request.auth.uid);
+    }
+  }
+}
+
+
+==== package.json ====
+{
+  "name": "forbidden-house-realtime",
+  "version": "1.0.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "web": "expo start --web"
+  },
+  "dependencies": {
+    "expo": "~51.0.0",
+    "react": "18.2.0",
+    "react-native": "0.74.3",
+    "expo-status-bar": "~1.12.1",
+    "firebase": "^10.12.0",
+    "@react-native-async-storage/async-storage": "1.23.1",
+    "expo-barcode-scanner": "~12.10.1"
+  }
+}
+
+==== src/components/Button.js ====
+import React from 'react';
+import { Pressable, Text, StyleSheet, ActivityIndicator } from 'react-native';
+
+export default function Button({ title, onPress, variant='primary', loading=false }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.btn, variant==='secondary' && styles.secondary]} disabled={loading}>
+      {loading ? <ActivityIndicator color="#fff"/> : <Text style={styles.text}>{title}</Text>}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  btn: { backgroundColor:'#6C3EF0', padding:14, borderRadius:10, alignItems:'center' },
+  secondary:{ backgroundColor:'#1E1E28' },
+  text:{ color:'#fff', fontWeight:'700' }
+});
+
+
+==== src/components/Card.js ====
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+
+export default function Card({ title, subtitle, right }){
+  return (
+    <View style={styles.card}>
+      <View>
+        <Text style={styles.title}>{title}</Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card:{ backgroundColor:'#141420', borderRadius:14, padding:16, marginBottom:12, flexDirection:'row', justifyContent:'space-between', alignItems:'center' },
+  title:{ color:'#fff', fontSize:16, fontWeight:'800' },
+  subtitle:{ color:'#A8A8BD', marginTop:4 }
+});
+
+
+==== src/data/mock.js ====
+export const booths = [
+  { id:'b1', name:'Booth A', priceMonthly:600, isAvailable:true },
+  { id:'b2', name:'Booth B', priceMonthly:800, isAvailable:false },
+  { id:'b3', name:'Booth C', priceMonthly:700, isAvailable:true },
+];
+
+export const studios = [
+  { id:'s1', name:'Studio Mirror Room', hourlyRate:40, isAvailable:true },
+  { id:'s2', name:'Podcast Room', hourlyRate:35, isAvailable:true },
+];
+
+export const events = [
+  { id:'e1', title:'DJ Showcase', startsAt:'2025-12-10T22:00:00', price:15, capacity:150 },
+  { id:'e2', title:'Pop-Up Market', startsAt:'2025-12-11T14:00:00', price:0, capacity:50 },
+];
+
+
+==== src/hooks/useCollection.js ====
+import { useEffect, useState } from 'react';
+import { db } from '../lib/firebase';
+import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { readCache, saveCache } from '../lib/store';
+
+export default function useCollection(col){
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(()=>{
+    let unsub = null;
+    let mounted = true;
+
+    (async () => {
+      const cached = await readCache('cache_'+col, null);
+      if (cached && mounted) { setData(cached); setLoading(false); }
+      if (!db) return; // demo mode, skip Firestore
+      try {
+        const q = query(collection(db, col), orderBy('name','asc'));
+        unsub = onSnapshot(q, (snap)=>{
+          const rows = snap.docs.map(d=>({ id:d.id, ...d.data() }));
+          if(!mounted) return;
+          setData(rows); setLoading(false);
+          saveCache('cache_'+col, rows);
+        });
+      } catch(e){ setError(e); setLoading(false); }
+    })();
+
+    return ()=>{ mounted=false; if(unsub) unsub(); };
+  }, [col]);
+
+  return { data, loading, error };
+}
+
+
+==== src/lib/firebase.js ====
+import { initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
+import config from './firebaseConfig'; // copy the example and fill in keys
+
+let app;
+try {
+  app = initializeApp(config);
+} catch (e) {
+  console.warn('Firebase not initialized — using Demo Mode. Set src/lib/firebaseConfig.js');
+}
+export const db = app ? getFirestore(app) : null;
+
+
+==== src/lib/firebaseConfig.example.js ====
+export default {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID",
+};
+
+
+==== src/lib/links.js ====
+export const PAYMENT_LINKS = {
+  booth_monthly_default: "https://pay.stripe.com/link/YOUR-BOOTH-LINK",
+  studio_hourly_default: "https://pay.stripe.com/link/YOUR-STUDIO-LINK",
+  event_ticket_default: "https://pay.stripe.com/link/YOUR-TICKET-LINK",
+};
+
+
+==== src/lib/store.js ====
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export async function saveCache(key, value){
+  try { await AsyncStorage.setItem(key, JSON.stringify(value)); } catch(e) {}
+}
+export async function readCache(key, fallback=null){
+  try {
+    const v = await AsyncStorage.getItem(key);
+    return v ? JSON.parse(v) : fallback;
+  } catch(e){ return fallback; }
+}
+
+
+==== src/screens/Admin.js ====
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Card from '../components/Card';
+
+export default function Admin(){
+  const metrics = [
+    { label:'Bookings (mock)', value:'12' },
+    { label:'Upcoming Events', value:'5' },
+    { label:'Booths Occupied', value:'9' },
+  ];
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>Admin Dashboard</Text>
+      {metrics.map((m,i)=> (
+        <Card key={i} title={m.label} right={<Text style={styles.value}>{m.value}</Text>} />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:16 },
+  value:{ color:'#FFD166', fontWeight:'900', fontSize:16 },
+});
+
+
+==== src/screens/Booking.js ====
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TextInput, Alert } from 'react-native';
+import Button from '../components/Button';
+import { PAYMENT_LINKS } from '../lib/links';
+
+export default function Booking({ navigate }){
+  const [name, setName] = useState('');
+  const [type, setType] = useState('booth'); // booth | studio
+  const [selected, setSelected] = useState(null);
+
+  const list = type === 'booth'
+    ? [{id:'b1', name:'Booth A', priceMonthly:600}, {id:'b2', name:'Booth B', priceMonthly:800}]
+    : [{id:'s1', name:'Studio Mirror Room', hourlyRate:40}, {id:'s2', name:'Podcast Room', hourlyRate:35}];
+
+  const submit = () => {
+    if(!name || !selected){
+      Alert.alert('Missing info', 'Enter your name and select an option.');
+      return;
+    }
+    const price = type === 'booth' ? selected.priceMonthly : selected.hourlyRate;
+    Alert.alert('Booking Confirmed', `${type === 'booth' ? 'Booth' : 'Studio'} reserved for ${name}. Price: $${price}${type === 'booth' ? '/mo' : '/hr'}`);
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>Book {type === 'booth' ? 'a Booth' : 'a Studio'}</Text>
+      <View style={styles.switch}>
+        <Button title="Booth" onPress={()=>setType('booth')} variant={type==='booth'?'primary':'secondary'} />
+        <Button title="Studio" onPress={()=>setType('studio')} variant={type==='studio'?'primary':'secondary'} />
+      </View>
+      <Text style={styles.label}>Your Name</Text>
+      <TextInput style={styles.input} placeholder="Full name" placeholderTextColor="#7a7a90" value={name} onChangeText={setName} />
+      <Text style={styles.label}>Select an option</Text>
+      <View>
+        {list.map(item => (
+          <View key={item.id} style={[styles.option, selected?.id===item.id && styles.optionActive]}>
+            <Text style={styles.optionText}>
+              {item.name} • {type==='booth' ? `$${item.priceMonthly}/mo` : `$${item.hourlyRate}/hr`}
+            </Text>
+            <Button title={selected?.id===item.id ? 'Selected' : 'Choose'} onPress={()=>setSelected(item)} variant={selected?.id===item.id ? 'primary':'secondary'} />
+          </View>
+        ))}
+      </View>
+      <View style={{height:12}}/>
+      <Button title="Confirm Booking" onPress={submit} />
+      <View style={{height:8}}/>
+      <Button title="Go to Checkout" onPress={()=>{
+        if(!selected){ alert('Select an option first.'); return; }
+        const isBooth = type==='booth';
+        const link = isBooth ? PAYMENT_LINKS.booth_monthly_default : PAYMENT_LINKS.studio_hourly_default;
+        navigate('Checkout', { title: isBooth ? `Booth: ${selected.name}` : `Studio: ${selected.name}`,
+          amount: isBooth ? selected.priceMonthly : selected.hourlyRate,
+          paymentLink: link });
+      }} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:16 },
+  switch:{ flexDirection:'row', gap:12, marginBottom:16 },
+  label:{ color:'#A8A8BD', marginBottom:6, marginTop:8 },
+  input:{ backgroundColor:'#141420', color:'#fff', padding:12, borderRadius:10 },
+  option:{ backgroundColor:'#141420', borderRadius:14, padding:14, marginTop:10, flexDirection:'row', justifyContent:'space-between', alignItems:'center' },
+  optionActive:{ borderWidth:1, borderColor:'#6C3EF0' },
+  optionText:{ color:'#fff', fontWeight:'700' }
+});
+
+
+==== src/screens/Calendar.js ====
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Card from '../components/Card';
+
+export default function Calendar(){
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>Calendar</Text>
+      <Card title="DJ Showcase" subtitle="Dec 10, 10:00 PM" />
+      <Card title="Pop-Up Market" subtitle="Dec 11, 2:00 PM" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:16 }
+});
+
+
+==== src/screens/Checkout.js ====
+import React from 'react';
+import { View, Text, StyleSheet, Linking, Alert } from 'react-native';
+import Button from '../components/Button';
+
+export default function Checkout({ route, navigation }){
+  const params = route?.params || {};
+  const { title='Booking', amount=0, paymentLink } = params;
+
+  const pay = async () => {
+    if(!paymentLink){ Alert.alert('No payment link', 'Add your Stripe Payment Link to src/lib/links.js'); return; }
+    try { await Linking.openURL(paymentLink); } catch(e){ Alert.alert('Error', e.message); }
+  };
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>Checkout</Text>
+      <Text style={styles.item}>{title}</Text>
+      <Text style={styles.amount}>${amount}</Text>
+      <View style={{height:12}}/>
+      <Button title="Pay with Stripe" onPress={pay} />
+      <View style={{height:12}}/>
+      <Button title="Back" onPress={()=>navigation?.goBack ? navigation.goBack() : null} variant="secondary" />
+      <Text style={styles.note}>Tip: Use Stripe Payment Links to start. Upgrade to native Stripe later.</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:8 },
+  item:{ color:'#A8A8BD', marginTop:6 },
+  amount:{ color:'#FFD166', fontWeight:'900', fontSize:24, marginTop:8 },
+  note:{ color:'#8A8AA0', marginTop:16 }
+});
+
+
+==== src/screens/DoorScan.js ====
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { BarCodeScanner } from 'expo-barcode-scanner';
+import Button from '../components/Button';
+
+export default function DoorScan(){
+  const [hasPermission, setHasPermission] = useState(null);
+  const [scanned, setScanned] = useState(false);
+  const [value, setValue] = useState('—');
+
+  useEffect(() => {
+    (async () => {
+      const { status } = await BarCodeScanner.requestPermissionsAsync();
+      setHasPermission(status === 'granted');
+    })();
+  }, []);
+
+  const handleScan = ({ type, data }) => {
+    setScanned(true);
+    setValue(data);
+  };
+
+  if (hasPermission === null) return <View style={styles.wrap}><Text style={styles.h1}>Requesting camera permission…</Text></View>;
+  if (hasPermission === false) return <View style={styles.wrap}><Text style={styles.h1}>No access to camera</Text></View>;
+
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>QR Door Scan</Text>
+      <View style={styles.scannerBox}>
+        <BarCodeScanner
+          onBarCodeScanned={scanned ? undefined : handleScan}
+          style={{ width:'100%', height:'100%' }}
+        />
+      </View>
+      <Text style={styles.result}>Scanned: <Text style={{color:'#fff'}}>{value}</Text></Text>
+      <View style={{height:10}}/>
+      {scanned ? <Button title="Scan Again" onPress={()=>{ setScanned(false); setValue('—'); }} /> : null}
+      <Text style={styles.note}>Tip: Encode booking IDs as QR codes. On scan, look up Firestore and mark checked-in.</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:8 },
+  scannerBox:{ backgroundColor:'#111', borderRadius:14, overflow:'hidden', height:320, marginTop:8 },
+  result:{ color:'#A8A8BD', marginTop:12 },
+  note:{ color:'#8A8AA0', marginTop:16 }
+});
+
+
+==== src/screens/Home.js ====
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Button from '../components/Button';
+import Card from '../components/Card';
+
+export default function Home({ goTo }){
+  return (
+    <View style={styles.wrap}>
+      <Text style={styles.h1}>Your Hustle HQ in One Tap</Text>
+      <Card title="Booth Rentals" subtitle={`Tap to explore`} right={<Button title="Explore" onPress={()=>goTo('Booking')} />} />
+      <Card title="Content Studios" subtitle={`Book today`} right={<Button title="Book" onPress={()=>goTo('Booking')} />} />
+      <Card title="Events & Tickets" subtitle={`See calendar`} right={<Button title="See Calendar" onPress={()=>goTo('Calendar')} />} />
+      <Card title="Vendors & Pop-Ups" subtitle="Apply to vend" right={<Button title="Inquire" onPress={()=>goTo('Booking')} />} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap:{ flex:1, padding:16 },
+  h1:{ color:'#fff', fontSize:22, fontWeight:'800', marginBottom:16 }
+});
