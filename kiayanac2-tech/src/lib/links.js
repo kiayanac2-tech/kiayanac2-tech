@@ -1,0 +1,1 @@
+kiayanac2-tech/src/lib/firebaseConfig.js
